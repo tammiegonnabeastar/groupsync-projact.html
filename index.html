@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GroupSync — คำนวณงบและแบ่งหน้าที่งานกลุ่ม</title>
+  <style>
+    :root {
+      --bg: #fff5f9;
+      --panel: #ffffff;
+      --panel-2: #fff0f6;
+      --border: #f8cce0;
+      --text: #592e44;
+      --muted: #9e6b83;
+      --pink: #ec4899;
+      --pink-soft: #f472b6;
+      --ok: #10b981;
+      --ok-bg: #ecfdf5;
+      --ok-border: #a7f3d0;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top right, #ffe0ee, transparent 45%),
+                  radial-gradient(circle at bottom left, #fce7f3, transparent 45%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container { max-width: 1040px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    h1 { margin: 0; font-size: 1.7rem; color: var(--pink); }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    button, input, select {
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      font-size: 0.92rem;
+      padding: 9px 12px;
+      font-family: inherit;
+    }
+
+    input, select {
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+    input:focus, select:focus {
+      border-color: var(--pink-soft);
+    }
+
+    button {
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--pink-soft), var(--pink));
+      color: #fff;
+      font-weight: 600;
+      border: none;
+      box-shadow: 0 3px 10px rgba(236, 72, 153, 0.22);
+    }
+    button:hover { filter: brightness(1.05); }
+    button.secondary {
+      background: #fff;
+      border: 1.5px solid var(--border);
+      color: var(--text);
+      box-shadow: none;
+    }
+    button.danger {
+      background: #ffe4e6;
+      color: #be123c;
+      border: 1.5px solid #fecdd3;
+      box-shadow: none;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(236, 72, 153, 0.07);
+    }
+
+    .stat-label { color: var(--muted); font-size: 0.85rem; }
+    .stat-value { font-size: 1.55rem; font-weight: 700; margin-top: 6px; color: var(--pink); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+    }
+
+    h2 { margin: 0 0 12px; font-size: 1.1rem; color: #be185d; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .row > * { flex: 1 1 120px; }
+
+    ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    .item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+    .item-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .done { text-decoration: line-through; color: var(--muted); }
+    .badge {
+      font-size: 0.78rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #fce7f3;
+      color: #be185d;
+      font-weight: 600;
+    }
+    .settlement {
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      color: #065f46;
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+    }
+    .small-btn { padding: 5px 10px; font-size: 0.8rem; border-radius: 10px; }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      margin-top: 28px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    /* Tutorial Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(89, 46, 68, 0.35);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 24px;
+      max-width: 480px;
+      width: 100%;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(236, 72, 153, 0.18);
+      text-align: left;
+    }
+    .modal h3 {
+      margin: 0 0 8px;
+      font-size: 1.3rem;
+      color: var(--pink);
+    }
+    .modal p {
+      margin: 0 0 14px;
+      font-size: 0.92rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .guide-steps {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .guide-step {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+    }
+    .step-num {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--pink);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.82rem;
+      display: grid;
+      place-items: center;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>GroupSync</h1>
+        <div class="subtitle">แบ่งหน้าที่งานกลุ่ม + หารงบประมาณแบบลดจำนวนครั้งการโอน</div>
+      </div>
+      <div class="actions">
+        <button class="secondary" onclick="openTutorial()">วิธีใช้งาน</button>
+        <button class="secondary" onclick="loadDemo()">โหลดข้อมูลตัวอย่าง</button>
+        <button class="secondary" onclick="copySummary()">คัดลอกสรุปส่งไลน์</button>
+        <button class="danger" onclick="resetAll()">ล้างข้อมูล</button>
+      </div>
+    </header>
+
+    <section class="stats">
+      <div class="card">
+        <div class="stat-label">ความคืบหน้างาน</div>
+        <div class="stat-value" id="taskProgress">0%</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">รายจ่ายรวมทั้งหมด</div>
+        <div class="stat-value" id="totalExpense">0 บาท</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">เฉลี่ยต่อคน</div>
+        <div class="stat-value" id="perPerson">0 บาท</div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>1. สมาชิกในกลุ่ม</h2>
+        <div class="row">
+          <input id="memberName" placeholder="ชื่อสมาชิก (เช่น เติมเต็ม)" />
+          <button onclick="addMember()">เพิ่มคน</button>
+        </div>
+        <ul id="memberList"></ul>
+      </div>
+
+      <div class="card">
+        <h2>2. แบ่งหน้าที่และติดตามงาน</h2>
+        <div class="row">
+          <input id="taskTitle" placeholder="ชื่องาน (เช่น หาข้อมูล / พรีเซ้นต์)" />
+          <select id="taskAssignee"></select>
+          <button onclick="addTask()">เพิ่มงาน</button>
+        </div>
+        <ul id="taskList"></ul>
+      </div>
+
+      <div class="card">
+        <h2>3. บันทึกรายจ่าย</h2>
+        <div class="row">
+          <input id="expenseTitle" placeholder="รายการ (เช่น ค่าอุปกรณ์)" />
+          <input id="expenseAmount" type="number" min="0" step="0.01" placeholder="จำนวนเงิน (บาท)" />
+          <select id="expensePayer"></select>
+          <button onclick="addExpense()">บันทึกรายจ่าย</button>
+        </div>
+        <ul id="expenseList"></ul>
+      </div>
+
+      <div class="card">
+        <h2>4. สรุปยอดโอนคืนอัตโนมัติ</h2>
+        <ul id="settlementList"></ul>
+      </div>
+    </section>
+
+    <footer>
+      สร้างโดย : นางสาว สุชารัตน์ ดวงเดชา
+    </footer>
+  </div>
+
+  <!-- หน้าต่างสอนใช้งาน (Onboarding Modal) -->
+  <div class="modal-backdrop" id="tutorialModal" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle">
+    <div class="modal">
+      <h3 id="tutorialTitle">ยินดีต้อนรับสู่ GroupSync</h3>
+      <p>เริ่มต้นใช้งานจัดการงานกลุ่มและหารงบประมาณได้ง่าย ๆ ใน 4 ขั้นตอนครับ</p>
+      <div class="guide-steps">
+        <div class="guide-step">
+          <span class="step-num">1</span>
+          <div><strong>เพิ่มสมาชิกในกลุ่ม</strong> — พิมพ์ชื่อเพื่อนทุกคนในช่อง "สมาชิกในกลุ่ม"</div>
+        </div>
+        <div class="guide-step">
+          <span class="step-num">2</span>
+          <div><strong>แบ่งหน้าที่งาน</strong> — เพิ่มรายการงาน เลือกผู้รับผิดชอบ แล้วติ๊กถูกเมื่อทำเสร็จ</div>
+        </div>
+        <div class="guide-step">
+          <span class="step-num">3</span>
+          <div><strong>บันทึกรายจ่าย</strong> — ใส่ชื่อรายการ จำนวนเงิน และคนที่ออกเงินไปก่อน</div>
+        </div>
+        <div class="guide-step">
+          <span class="step-num">4</span>
+          <div><strong>ดูยอดโอนคืน & ส่งไลน์</strong> — ระบบจะคำนวณว่าใครต้องโอนให้ใครกี่บาท พร้อมปุ่มคัดลอกสรุปด้านบน</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary" onclick="loadDemoAndClose()">ลองโหลดข้อมูลตัวอย่าง</button>
+        <button onclick="closeTutorial()">เข้าใจแล้ว เริ่มใช้งาน</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "groupsync_v1";
+    const TUTORIAL_KEY = "groupsync_tutorial_seen_v1";
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      return { members: [], tasks: [], expenses: [] };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    function openTutorial() {
+      document.getElementById("tutorialModal").classList.add("open");
+    }
+
+    function openTutorial() {
+      document.getElementById("tutorialModal").classList.add("open");
+    }
+
+    function closeTutorial() {
+      localStorage.setItem(TUTORIAL_KEY, "true");
+      document.getElementById("tutorialModal").classList.remove("open");
+    }
+
+    function loadDemoAndClose() {
+      loadDemo();
+      closeTutorial();
+    }
+
+    function loadDemo() {
+      state = {
+        members: ["เติมเต็ม", "มีนา", "ก้อง", "พิมพ์"],
+        tasks: [
+          { id: crypto.randomUUID(), title: "ร่างบทละครรอบกองไฟ", assignee: "เติมเต็ม", done: true },
+          { id: crypto.randomUUID(), title: "หาพร็อปและเสื้อผ้ามือสอง", assignee: "มีนา", done: true },
+          { id: crypto.randomUUID(), title: "จัดคิวเสียงและซาวด์", assignee: "ก้อง", done: false },
+          { id: crypto.randomUUID(), title: "ทำสไลด์และบอร์ดสรุป", assignee: "พิมพ์", done: false }
+        ],
+        expenses: [
+          { id: crypto.randomUUID(), title: "ค่าพร็อปมือสอง", amount: 600, payer: "เติมเต็ม" },
+          { id: crypto.randomUUID(), title: "ค่าพิมพ์สคริปต์", amount: 200, payer: "มีนา" }
+        ]
+      };
+      saveState();
+    }
+
+    function resetAll() {
+      state = { members: [], tasks: [], expenses: [] };
+      saveState();
+    }
+
+    function addMember() {
+      const input = document.getElementById("memberName");
+      const name = input.value.trim();
+      if (!name || state.members.includes(name)) return;
+      state.members.push(name);
+      input.value = "";
+      saveState();
+    }
+
+    function removeMember(name) {
+      state.members = state.members.filter((m) => m !== name);
+      state.tasks = state.tasks.filter((t) => t.assignee !== name);
+      state.expenses = state.expenses.filter((e) => e.payer !== name);
+      saveState();
+    }
+
+    function addTask() {
+      const titleInput = document.getElementById("taskTitle");
+      const assigneeSelect = document.getElementById("taskAssignee");
+      const title = titleInput.value.trim();
+      const assignee = assigneeSelect.value;
+      if (!title || !assignee) return;
+      state.tasks.push({ id: crypto.randomUUID(), title, assignee, done: false });
+      titleInput.value = "";
+      saveState();
+    }
+
+    function toggleTask(id) {
+      const t = state.tasks.find((x) => x.id === id);
+      if (t) t.done = !t.done;
+      saveState();
+    }
+
+    function deleteTask(id) {
+      state.tasks = state.tasks.filter((x) => x.id !== id);
+      saveState();
+    }
+
+    function addExpense() {
+      const titleInput = document.getElementById("expenseTitle");
+      const amountInput = document.getElementById("expenseAmount");
+      const payerSelect = document.getElementById("expensePayer");
+      const title = titleInput.value.trim();
+      const amount = parseFloat(amountInput.value);
+      const payer = payerSelect.value;
+      if (!title || !Number.isFinite(amount) || amount <= 0 || !payer) return;
+      state.expenses.push({ id: crypto.randomUUID(), title, amount, payer });
+      titleInput.value = "";
+      amountInput.value = "";
+      saveState();
+    }
+
+    function deleteExpense(id) {
+      state.expenses = state.expenses.filter((x) => x.id !== id);
+      saveState();
+    }
+
+    function computeSettlements() {
+      const count = state.members.length;
+      const total = state.expenses.reduce((sum, e) => sum + e.amount, 0);
+      if (count === 0 || total === 0) return { total, perPerson: 0, transfers: [] };
+
+      const perPerson = total / count;
+      const balances = Object.fromEntries(state.members.map((m) => [m, -perPerson]));
+      for (const e of state.expenses) {
+        if (e.payer in balances) balances[e.payer] += e.amount;
+      }
+
+      const debtors = [];
+      const creditors = [];
+      for (const [person, bal] of Object.entries(balances)) {
+        if (bal < -0.01) debtors.push({ person, amount: -bal });
+        else if (bal > 0.01) creditors.push({ person, amount: bal });
+      }
+
+      const transfers = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amount, creditors[j].amount);
+        transfers.push({ from: debtors[i].person, to: creditors[j].person, amount: pay });
+        debtors[i].amount -= pay;
+        creditors[j].amount -= pay;
+        if (debtors[i].amount < 0.01) i++;
+        if (creditors[j].amount < 0.01) j++;
+      }
+
+      return { total, perPerson, transfers };
+    }
+
+    function render() {
+      const doneCount = state.tasks.filter((t) => t.done).length;
+      const pct = state.tasks.length ? Math.round((doneCount / state.tasks.length) * 100) : 0;
+      const { total, perPerson, transfers } = computeSettlements();
+
+      document.getElementById("taskProgress").textContent = `${pct}% (${doneCount}/${state.tasks.length})`;
+      document.getElementById("totalExpense").textContent = `${total.toLocaleString("th-TH")} บาท`;
+      document.getElementById("perPerson").textContent = `${perPerson.toFixed(2)} บาท`;
+
+      const options = state.members.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+      document.getElementById("taskAssignee").innerHTML = options || `<option value="">เพิ่มสมาชิกก่อน</option>`;
+      document.getElementById("expensePayer").innerHTML = options || `<option value="">เพิ่มสมาชิกก่อน</option>`;
+
+      document.getElementById("memberList").innerHTML = state.members.map((m) => `
+        <li class="item">
+          <span>${escapeHtml(m)}</span>
+          <button class="secondary small-btn" onclick="removeMember('${escapeAttr(m)}')">ลบ</button>
+        </li>
+      `).join("") || `<li class="subtitle">ยังไม่มีสมาชิก</li>`;
+
+      document.getElementById("taskList").innerHTML = state.tasks.map((t) => `
+        <li class="item">
+          <div class="item-left">
+            <input type="checkbox" ${t.done ? "checked" : ""} onchange="toggleTask('${t.id}')" />
+            <span class="${t.done ? "done" : ""}">${escapeHtml(t.title)}</span>
+            <span class="badge">${escapeHtml(t.assignee)}</span>
+          </div>
+          <button class="secondary small-btn" onclick="deleteTask('${t.id}')">ลบ</button>
+        </li>
+      `).join("") || `<li class="subtitle">ยังไม่มีรายการงาน</li>`;
+
+      document.getElementById("expenseList").innerHTML = state.expenses.map((e) => `
+        <li class="item">
+          <div>
+            <div>${escapeHtml(e.title)}</div>
+            <div class="subtitle">จ่ายโดย ${escapeHtml(e.payer)}</div>
+          </div>
+          <div class="item-left">
+            <strong>${e.amount.toLocaleString("th-TH")} บ.</strong>
+            <button class="secondary small-btn" onclick="deleteExpense('${e.id}')">ลบ</button>
+          </div>
+        </li>
+      `).join("") || `<li class="subtitle">ยังไม่มีรายจ่าย</li>`;
+
+      document.getElementById("settlementList").innerHTML = transfers.length
+        ? transfers.map((tr) => `<li class="settlement">${escapeHtml(tr.from)} → โอนให้ ${escapeHtml(tr.to)} <strong>${tr.amount.toFixed(2)} บาท</strong></li>`).join("")
+        : `<li class="subtitle">ยังไม่มีรายการโอนคืน</li>`;
+    }
+
+    function copySummary() {
+      const { total, perPerson, transfers } = computeSettlements();
+      const lines = [
+        `สรุปงานกลุ่ม GroupSync`,
+        `รายจ่ายรวม: ${total.toFixed(2)} บาท (เฉลี่ย ${perPerson.toFixed(2)} บาท/คน)`,
+        ...transfers.map((tr) => `- ${tr.from} โอนให้ ${tr.to}: ${tr.amount.toFixed(2)} บาท`)
+      ];
+      navigator.clipboard?.writeText(lines.join("\n"));
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\\'");
+    }
+
+    render();
+
+    // เปิดหน้าต่างสอนใช้งานอัตโนมัติเมื่อเข้าใช้งานครั้งแรก
+    if (!localStorage.getItem(TUTORIAL_KEY)) {
+      openTutorial();
+    }
+  </script>
+</body>
+</html>
